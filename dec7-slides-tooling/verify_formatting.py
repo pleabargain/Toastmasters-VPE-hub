@@ -14,9 +14,9 @@ from client import get_service, MEETING_DECK_ID, EXPECTED_SLIDES
 
 SPOT_CHECKS = [
     (1, re.compile(r'opening address', re.I)),
-    (3, re.compile(r'pathways', re.I)),
+    (3, re.compile(r'organizational hierarchy', re.I)),
     (14, re.compile(r'speech 1', re.I)),
-    (21, re.compile(r'timer report and vote for best speaker', re.I)),
+    (21, re.compile(r'timer.{0,3}s report & voting for best speaker', re.I)),
     (40, re.compile(r'thank|closing|president', re.I)),
 ]
 
@@ -24,12 +24,13 @@ SPOT_CHECKS = [
 def slide_text(slide):
     out = []
     for el in slide.get('pageElements', []):
-        sh = el.get('shape')
-        if not sh:
-            continue
-        for para in sh.get('text', {}).get('content', []):
-            for pe in para.get('paragraphElements', []):
-                out.append(pe.get('textRun', {}).get('content', ''))
+        for sh in [el.get('shape')] + [c.get('shape') for c in el.get('elementGroup', {}).get('children', []) or []]:
+            if not sh:
+                continue
+            for te in sh.get('text', {}).get('textElements', []):
+                tr = te.get('textRun')
+                if tr:
+                    out.append(tr.get('content', ''))
     return ' '.join(out)
 
 

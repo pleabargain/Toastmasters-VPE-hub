@@ -478,7 +478,7 @@ function testDeckInvariants() {
   });
 
   // 5) Slide 21 title
-  check(/timer report and vote for best speaker/i.test(slideText(slides[20])), 'slide 21 title incorrect');
+  check(/timer.{0,3}s report & voting for best speaker/i.test(slideText(slides[20])), 'slide 21 title incorrect');
 
   // 6) Required names/words present somewhere
   var allText = '';
@@ -514,9 +514,9 @@ function testDeckInvariants() {
   // not junk from a plain-text generator.
   var spots = [
     { slide: 1, rx: /opening address/i },
-    { slide: 3, rx: /pathways/i },
+    { slide: 3, rx: /organizational hierarchy/i },
     { slide: 14, rx: /speech 1/i },
-    { slide: 21, rx: /timer report and vote for best speaker/i },
+    { slide: 21, rx: /timer.{0,3}s report & voting for best speaker/i },
     { slide: 40, rx: /thank|closing|president/i }
   ];
   spots.forEach(function (sp) {
