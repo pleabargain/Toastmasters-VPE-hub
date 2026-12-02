@@ -243,6 +243,9 @@ function updateEvaluators() {
   });
   changes.push('Silvia Farina confirmed on Speech 2 slide: ' + silviaOk);
 
+  // 4b) Vote slides list the correct candidates (idempotent refresh)
+  changes.push('vote candidates: ' + JSON.stringify(stampVoteCandidates_(deck)));
+
   deck.saveAndClose();
 
   // 5) Best Evaluator vote form: update candidates to the real evaluators
@@ -581,6 +584,36 @@ function testDeckInvariants() {
     var wa = getDec7SpeakerWaUrl(name);
     check(new RegExp('^https://wa.me/971\\d{9}\\?text=').test(wa),
       'WA URL for ' + name + ' does not use the full international number: ' + wa);
+  });
+
+  // 11) VOTE SLIDE CANDIDATES: the vote slides must list the correct
+  //     candidates, and the old evaluator must not appear on them.
+  var vote20 = slideText(slides[19]), vote30 = slideText(slides[29]);
+  ['Leka Krishnan', 'Ashley Li', 'ACHA NIKE'].forEach(function (n) {
+    check(vote20.indexOf(n) !== -1, 'slide 20 (Best Speaker vote) missing candidate: ' + n);
+  });
+  ['Goker Tercan', 'Silvia Farina', 'Jayshree Nair'].forEach(function (n) {
+    check(vote30.indexOf(n) !== -1, 'slide 30 (Best Evaluator vote) missing candidate: ' + n);
+  });
+  check(vote30.indexOf('Sabari vas Lagupudi') === -1,
+    'slide 30 still lists Sabari vas Lagupudi as evaluator candidate');
+
+  // 12) NAME CASING: every occurrence of a member name must use its exact
+  //     canonical casing - no sentence-case or lowercase variants
+  //     (the classic regression: 'Sabari vas Lagupudi').
+  var canon = ['Joseph Samir', 'Edwin Antoni', 'Enare Erim', 'Cathy Ninen',
+    'Bipin Pappachan', 'Lina Jurgile', 'Azeeza Khan', 'Sabari Vas Lagupudi',
+    'Leka Krishnan', 'Ashley Li', 'ACHA NIKE', 'Silvia Farina', 'Goker Tercan',
+    'Jayshree Nair', 'Inessa Harutyunyan', 'Harsh Srivastava'];
+  canon.forEach(function (name) {
+    var rx = new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    var found = allText.match(rx) || [];
+    var exact = allText.split(name).length - 1;
+    if (found.length !== exact) {
+      var wrong = {};
+      found.forEach(function (w) { if (w !== name) wrong[w] = true; });
+      check(false, 'name casing: "' + name + '" appears wrong-cased: ' + JSON.stringify(Object.keys(wrong)));
+    }
   });
 
   deck.saveAndClose();
@@ -1178,6 +1211,9 @@ function generateDec7Deck() {
   qrResults.push(findAndReplaceQrTag_(deck, '{{Best Evaluator QR Code}}', voteEval));
   qrResults.push(findAndReplaceQrTag_(deck, '{{Best Table Topics Speaker QR Code}}', voteTT));
 
+  // 3b) Vote slides list their candidates (Best Speaker / Best Evaluator).
+  log_('Vote candidates: ' + JSON.stringify(stampVoteCandidates_(deck)));
+
   deck.saveAndClose();
 
   // 4) FORMATTING SELF-CHECK (calibrated to the real template, where a few
@@ -1277,6 +1313,34 @@ function findAndReplaceQrTag_(deck, tagText, url) {
     }
   }
   return { status: 'Tag not found: ' + tagText };
+}
+
+// ===== Voting form candidate lines on vote slides =====
+// Ensures "Vote for Best Speaker" / "Vote for Best Evaluator" slides list
+// their candidates (title line + names line). Role-map driven + idempotent.
+function stampVoteCandidates_(deck) {
+  var changes = [];
+  var specs = [
+    { title: /vote for best speaker/i, roles: ['Speech 1', 'Speech 2', 'Speech 3'] },
+    { title: /vote for best evaluator/i, roles: ['Evaluator 1', 'Evaluator 2', 'Evaluator 3'] }
+  ];
+  deck.getSlides().forEach(function (sl) {
+    sl.getShapes().forEach(function (sh) {
+      var t = '';
+      try { t = sh.getText().asString(); } catch (e) { return; }
+      var lines = t.split('\n');
+      for (var i = 0; i < specs.length; i++) {
+        if (!specs[i].title.test(lines[0])) continue;
+        var wanted = specs[i].roles.map(function (r) { return DEC7_ROLES[r]; }).filter(String);
+        if (wanted.length === 0) continue;
+        var line = wanted.join(' \u2022 ');
+        if (t.indexOf(line) !== -1) { changes.push('ok: ' + line); return; }
+        sh.getText().setText(lines[0] + '\n' + line);
+        changes.push('stamped: ' + line);
+      }
+    });
+  });
+  return changes;
 }
 
 // ===== Voting forms =====

@@ -188,8 +188,42 @@ def main():
                 qrs.append(e['objectId'])
         check(len(qrs) == 1, f'Q1: slide {num} expected exactly 1 square QR, found {len(qrs)}')
 
+    # --- V1: vote slides list their candidates ---
+    vote20, vote30 = slide_text(slides[19]), slide_text(slides[29])
+    for n in ['Leka Krishnan', 'Ashley Li', 'ACHA NIKE']:
+        check(n in vote20, f'V1: slide 20 (Best Speaker vote) missing candidate: {n}')
+    for n in ['Goker Tercan', 'Silvia Farina', 'Jayshree Nair']:
+        check(n in vote30, f'V1: slide 30 (Best Evaluator vote) missing candidate: {n}')
+    check('Sabari vas Lagupudi' not in vote30,
+          'V1: slide 30 still lists Sabari vas Lagupudi as evaluator candidate')
+
+    # --- N1: name casing - every occurrence uses the exact canonical form ---
+    CANONICAL_NAMES = [
+        'Joseph Samir', 'Edwin Antoni', 'Enare Erim', 'Cathy Ninen',
+        'Bipin Pappachan', 'Lina Jurgile', 'Azeeza Khan',
+        'Sabari Vas Lagupudi', 'Leka Krishnan', 'Ashley Li', 'ACHA NIKE',
+        'Silvia Farina', 'Goker Tercan', 'Jayshree Nair',
+        'Inessa Harutyunyan', 'Harsh Srivastava']
+    for name in CANONICAL_NAMES:
+        rx = re.compile(re.escape(name), re.I)
+        occurrences = rx.findall(all_text)
+        exact = all_text.count(name)
+        if len(occurrences) != exact:
+            wrong = sorted({m for m in occurrences if m != name})
+            failures.append(f'N1: "{name}" appears with wrong casing '
+                            f'(sentence-case/lowercase variant): {wrong}')
+
     # --- Q2: WhatsApp numbers full international format ---
     failures.extend(check_wa_numbers())
+
+    # --- Q3: QR VALIDITY - decode every QR and validate its target ---
+    try:
+        import test_qr_validity
+        qr_failures = test_qr_validity.run(deck, report=lambda m: None)
+        failures.extend(qr_failures)
+        print(f'Q3: QR validity checked ({len(test_qr_validity.QR_SLIDES)} QRs decoded)')
+    except ImportError:
+        print('Q3: SKIPPED - opencv/zxing not installed (pip install opencv-python-headless zxing-cpp)')
 
     if failures:
         print(f'FAIL: {len(failures)} problem(s):')

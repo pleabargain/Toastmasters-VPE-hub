@@ -39,7 +39,19 @@ is disabled, everything stops with the one-click enable URL.
 |---|---|---|
 | Q1 | QR presence | Slides 15, 17, 19 (speaker feedback) and 20, 24, 30 (vote forms) each hold **exactly one square image** in QR size range (3–6 M EMU, width=height after transform scale) — the club logo is non-square so it can't false-match. |
 | Q2 | WA numbers | Every entry in `SPEAKER_PHONES` is a **full international number: 971 + 9 digits (UAE)**, and `getDec7SpeakerWaUrl(name)` produces `https://wa.me/971XXXXXXXXX?text=…` — QRs can never link to a local-format or bare wa.me link. (Apps Script runner also verifies the URL generator end-to-end.) |
-| — | Known limit | The QR **image pixels** are not decoded (no QR reader in either runner) — Q2 tests the source of the encoded URL instead. Decoding can be added later via an image fetch + QR library. |
+| Q3 | QR validity | **Every QR image is downloaded and decoded** (zxing-cpp; cv2 fallback). Feedback QRs must decode to `https://wa.me/<that slide's speaker's number>?text=…`; vote QRs must decode to a Google Form that is reachable (HTTP 200) and whose **page title names the same award as the slide**. Deps: `opencv-python-headless`, `zxing-cpp`. |
+
+## V — Vote slides
+
+| # | Test | What it checks for |
+|---|---|---|
+| V1 | Vote candidates listed | Slide 20 (Best Speaker) lists **Leka Krishnan • Ashley Li • ACHA NIKE**; slide 30 (Best Evaluator) lists **Goker Tercan • Silvia Farina • Jayshree Nair** — and the old evaluator never appears there. `stampVoteCandidates_()` in the generator keeps future decks correct. |
+
+## N — Name casing
+
+| # | Test | What it checks for |
+|---|---|---|
+| N1 | Canonical casing | Every occurrence of each of the 16 member names matches its **exact canonical casing** — any sentence-case or lowercase variant (e.g. "Sabari vas Lagupudi", "jayshree nair", "Leka krishnan") fails with the wrong variant quoted. |
 
 ## R — Reversion safety (process, enforced)
 

@@ -1,0 +1,4 @@
+opencv-python-headless
+zxing-cpp
+google-api-python-client
+google-auth
