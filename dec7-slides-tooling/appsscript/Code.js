@@ -51,7 +51,7 @@ var DEC7_ROLES = {
   'Speech 1 Subtitle': 'The power of ordinary things',
   'Speech 2': 'Ashley Li',
   'Speech 2 Subtitle': 'Family Heirloom',
-  'Speech 3': 'ACHA NIKE',
+  'Speech 3': 'Acha Nike',
   'Speech 3 Subtitle': '',
   'Evaluator 1': 'Goker Tercan',
   'Evaluator 2': 'Silvia Farina',
@@ -75,7 +75,7 @@ var PLANNING_SHEET_ID = '';
 var SPEAKER_PHONES = {
   'Leka Krishnan': '971529486066',   // Chandraleka Krishnan
   'Ashley Li': '971585755296',
-  'ACHA NIKE': '971585823939'
+  'Acha Nike': '971585823939'
 };
 function updateFeedbackQrMessages() {
   log_('=== updateFeedbackQrMessages START ===');
@@ -487,7 +487,7 @@ function testDeckInvariants() {
   var allText = '';
   slides.forEach(function (sl) { allText += slideText(sl) + '\n'; });
   ['Joseph Samir', 'Edwin Antoni', 'Enare Erim', 'Cathy Ninen', 'Bipin Pappachan', 'Lina Jurgile',
-   'Azeeza Khan', 'Sabari Vas Lagupudi', 'Leka Krishnan', 'Ashley Li', 'ACHA NIKE', 'Silvia Farina',
+   'Azeeza Khan', 'Sabari Vas Lagupudi', 'Leka Krishnan', 'Ashley Li', 'Acha Nike', 'Silvia Farina',
    'Goker Tercan', 'Jayshree Nair', 'The Power of Ordinary Things', 'Family Heirloom',
    'Inessa Harutyunyan', 'ineffable', 'Am I rich or wealthy'].forEach(function (n) {
     check(allText.indexOf(n) !== -1, 'missing: ' + n);
@@ -589,7 +589,7 @@ function testDeckInvariants() {
   // 11) VOTE SLIDE CANDIDATES: the vote slides must list the correct
   //     candidates, and the old evaluator must not appear on them.
   var vote20 = slideText(slides[19]), vote30 = slideText(slides[29]);
-  ['Leka Krishnan', 'Ashley Li', 'ACHA NIKE'].forEach(function (n) {
+  ['Leka Krishnan', 'Ashley Li', 'Acha Nike'].forEach(function (n) {
     check(vote20.indexOf(n) !== -1, 'slide 20 (Best Speaker vote) missing candidate: ' + n);
   });
   ['Goker Tercan', 'Silvia Farina', 'Jayshree Nair'].forEach(function (n) {
@@ -603,7 +603,7 @@ function testDeckInvariants() {
   //     (the classic regression: 'Sabari vas Lagupudi').
   var canon = ['Joseph Samir', 'Edwin Antoni', 'Enare Erim', 'Cathy Ninen',
     'Bipin Pappachan', 'Lina Jurgile', 'Azeeza Khan', 'Sabari Vas Lagupudi',
-    'Leka Krishnan', 'Ashley Li', 'ACHA NIKE', 'Silvia Farina', 'Goker Tercan',
+    'Leka Krishnan', 'Ashley Li', 'Acha Nike', 'Silvia Farina', 'Goker Tercan',
     'Jayshree Nair', 'Inessa Harutyunyan', 'Harsh Srivastava'];
   canon.forEach(function (name) {
     var rx = new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
@@ -822,7 +822,7 @@ function runAuditAndFix() {
   var all = report.join(' \n ');
   ['Joseph Samir', 'Edwin Antoni', 'Enare Erim', 'Cathy Ninen', 'Bipin Pappachan',
    'Lina Jurgile', 'Azeeza Khan', 'Sabari Vas Lagupudi', 'Leka Krishnan', 'Ashley Li',
-   'ACHA NIKE', 'Silvia Farina', 'Inessa Harutyunyan', 'ineffable', 'Am I rich or wealthy']
+   'Acha Nike', 'Silvia Farina', 'Inessa Harutyunyan', 'ineffable', 'Am I rich or wealthy']
    .forEach(function (n) {
      if (all.indexOf(n) === -1) issues.push('MISSING: "' + n + '" not found on any slide');
    });
@@ -1315,6 +1315,36 @@ function findAndReplaceQrTag_(deck, tagText, url) {
   return { status: 'Tag not found: ' + tagText };
 }
 
+// ===== Refresh vote-form candidates from the role map =====
+// Fixes the two existing forms after role/name changes (e.g. ACHA NIKE ->
+// Acha Nike) without creating new forms - the slide QRs keep pointing at
+// the same forms.
+function refreshVoteFormCandidates() {
+  log_('=== refreshVoteFormCandidates START ===');
+  var changes = [];
+  var specs = [
+    { name: 'DEC7 - Best Speaker Vote', roles: ['Speech 1', 'Speech 2', 'Speech 3'] },
+    { name: 'DEC7 - Best Evaluator Vote', roles: ['Evaluator 1', 'Evaluator 2', 'Evaluator 3'] }
+  ];
+  specs.forEach(function (spec) {
+    var wanted = spec.roles.map(function (r) { return DEC7_ROLES[r]; }).filter(String);
+    if (!wanted.length) { changes.push(spec.name + ': no candidates in role map - skipped'); return; }
+    var it = DriveApp.getFilesByName(spec.name);
+    var newest = null;
+    while (it.hasNext()) { var f = it.next(); if (!newest || f.getLastUpdated() > newest.getLastUpdated()) newest = f; }
+    if (!newest) { changes.push(spec.name + ': form not found'); return; }
+    var form = FormApp.openById(newest.getId());
+    form.getItems().forEach(function (item) {
+      if (item.getItemType() === FormApp.ItemType.MULTIPLE_CHOICE) {
+        item.asMultipleChoiceItem().setChoiceValues(wanted);
+        changes.push(spec.name + ' -> ' + wanted.join(' / '));
+      }
+    });
+  });
+  log_('refreshVoteFormCandidates: ' + JSON.stringify(changes));
+  return changes;
+}
+
 // ===== Voting form candidate lines on vote slides =====
 // Ensures "Vote for Best Speaker" / "Vote for Best Evaluator" slides list
 // their candidates (title line + names line). Role-map driven + idempotent.
@@ -1345,7 +1375,7 @@ function stampVoteCandidates_(deck) {
 
 // ===== Voting forms =====
 function createDec7VoteForm() {
-  return createVoteForm_('Best Speaker', ['Leka Krishnan', 'Ashley Li', 'ACHA NIKE']);
+  return createVoteForm_('Best Speaker', ['Leka Krishnan', 'Ashley Li', 'Acha Nike']);
 }
 
 /**
@@ -1391,7 +1421,7 @@ function populateDec7QrCodes(meetingLabel) {
     if (!name) { out.push({ role: role, status: 'no speaker' }); return; }
     out.push(findAndReplaceQrTag_(deck, '{{' + role + ' QR Code}}', getDec7SpeakerWaUrl(name)));
   });
-  out.push(findAndReplaceQrTag_(deck, '{{Best Speaker QR Code}}', createVoteForm_('Best Speaker', ['Leka Krishnan', 'Ashley Li', 'ACHA NIKE'])));
+  out.push(findAndReplaceQrTag_(deck, '{{Best Speaker QR Code}}', createVoteForm_('Best Speaker', ['Leka Krishnan', 'Ashley Li', 'Acha Nike'])));
   out.push(findAndReplaceQrTag_(deck, '{{Best Evaluator QR Code}}', createVoteForm_('Best Evaluator', ['Sabari vas Lagupudi', 'Silvia Farina'])));
   out.push(findAndReplaceQrTag_(deck, '{{Best Table Topics Speaker QR Code}}', createVoteForm_('Best Table Topics Speaker', null)));
   log_('populateDec7QrCodes: ' + JSON.stringify(out));
@@ -1465,6 +1495,7 @@ function onOpen() {
       .addItem('8. Set Speech 1 title (power of ordinary things)', 'updateSpeech1Title')
       .addItem('9. Fix evaluators (Goker/Silvia/Jayshree)', 'updateEvaluators')
       .addItem('10. Set Speech 2 title (Family Heirloom)', 'updateSpeech2Title')
+      .addItem('11. Refresh vote form candidates', 'refreshVoteFormCandidates')
       .addItem('Help', 'showDec7Help')
       .addToUi();
   } catch (e) {

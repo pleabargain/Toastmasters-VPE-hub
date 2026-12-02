@@ -131,7 +131,7 @@ def main():
     all_text = ' '.join(slide_text(s) for s in slides)
     required = ['Joseph Samir', 'Edwin Antoni', 'Enare Erim', 'Cathy Ninen',
                 'Bipin Pappachan', 'Lina Jurgile', 'Azeeza Khan',
-                'Sabari Vas Lagupudi', 'Leka Krishnan', 'Ashley Li', 'ACHA NIKE',
+                'Sabari Vas Lagupudi', 'Leka Krishnan', 'Ashley Li', 'Acha Nike',
                 'Silvia Farina', 'Goker Tercan', 'Jayshree Nair',
                 'The Power of Ordinary Things', 'Family Heirloom',
                 'Inessa Harutyunyan', 'ineffable', 'Am I rich or wealthy']
@@ -190,7 +190,7 @@ def main():
 
     # --- V1: vote slides list their candidates ---
     vote20, vote30 = slide_text(slides[19]), slide_text(slides[29])
-    for n in ['Leka Krishnan', 'Ashley Li', 'ACHA NIKE']:
+    for n in ['Leka Krishnan', 'Ashley Li', 'Acha Nike']:
         check(n in vote20, f'V1: slide 20 (Best Speaker vote) missing candidate: {n}')
     for n in ['Goker Tercan', 'Silvia Farina', 'Jayshree Nair']:
         check(n in vote30, f'V1: slide 30 (Best Evaluator vote) missing candidate: {n}')
@@ -201,7 +201,7 @@ def main():
     CANONICAL_NAMES = [
         'Joseph Samir', 'Edwin Antoni', 'Enare Erim', 'Cathy Ninen',
         'Bipin Pappachan', 'Lina Jurgile', 'Azeeza Khan',
-        'Sabari Vas Lagupudi', 'Leka Krishnan', 'Ashley Li', 'ACHA NIKE',
+        'Sabari Vas Lagupudi', 'Leka Krishnan', 'Ashley Li', 'Acha Nike',
         'Silvia Farina', 'Goker Tercan', 'Jayshree Nair',
         'Inessa Harutyunyan', 'Harsh Srivastava']
     for name in CANONICAL_NAMES:

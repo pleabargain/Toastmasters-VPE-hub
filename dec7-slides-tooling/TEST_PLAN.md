@@ -45,7 +45,7 @@ is disabled, everything stops with the one-click enable URL.
 
 | # | Test | What it checks for |
 |---|---|---|
-| V1 | Vote candidates listed | Slide 20 (Best Speaker) lists **Leka Krishnan • Ashley Li • ACHA NIKE**; slide 30 (Best Evaluator) lists **Goker Tercan • Silvia Farina • Jayshree Nair** — and the old evaluator never appears there. `stampVoteCandidates_()` in the generator keeps future decks correct. |
+| V1 | Vote candidates listed | Slide 20 (Best Speaker) lists **Leka Krishnan • Ashley Li • Acha Nike**; slide 30 (Best Evaluator) lists **Goker Tercan • Silvia Farina • Jayshree Nair** — and the old evaluator never appears there. `stampVoteCandidates_()` in the generator keeps future decks correct. |
 
 ## N — Name casing
 

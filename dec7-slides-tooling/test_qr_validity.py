@@ -29,7 +29,7 @@ QR_SLIDES = [15, 17, 19, 20, 24, 30]
 FEEDBACK_EXPECT = {  # slide -> (speaker, full international number)
     15: ('Leka Krishnan', '971529486066'),
     17: ('Ashley Li', '971585755296'),
-    19: ('ACHA NIKE', '971585823939'),
+    19: ('Acha Nike', '971585823939'),
 }
 WA_RX = re.compile(r'^https://wa\.me/(971\d{9})\?text=.+')
 FORM_RX = re.compile(r'^https://docs\.google\.com/forms/d/e/[\w-]+/viewform')
