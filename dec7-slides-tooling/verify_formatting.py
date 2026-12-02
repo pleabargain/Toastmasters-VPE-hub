@@ -1,14 +1,24 @@
 """Formatting verification for the DEC7 meeting deck (unit-test gate).
 
-Mirrors the Apps Script testDeckInvariants() formatting gate:
-  - exactly 40 slides, DEC7 in the title
-  - no completely empty slides
-  - >= 30 slides carry branding images
-  - template spot-checks on known slides
-Run preflight.py first (get_service() enforces it anyway).
+Mirrors the Apps Script testDeckInvariants() gate. Every check prints a
+precise failure message naming the slide/shape. Run preflight.py first.
+
+Tests (see TEST_PLAN.md for the full catalogue):
+  G1  exactly 40 slides
+  G2  deck title contains DEC7
+  G3  no completely empty slides
+  G4  >= 30 slides carry branding images
+  G5  template spot-checks on known slides
+  G6  required names/titles present, old evaluator stamp absent
+  T1  speech title boxes: 'Speech Title:' paragraph then title paragraph
+  T2  speech titles in Title Case everywhere (no sentence-case copies)
+  T3  role label and role taker share the same font size (merged boxes)
+  Q1  exactly one square QR image on each expected QR slide
+  Q2  WhatsApp numbers in the deployed Code.js are full international format
 """
 import re
 import sys
+from pathlib import Path
 
 from client import get_service, MEETING_DECK_ID, EXPECTED_SLIDES
 
@@ -20,18 +30,78 @@ SPOT_CHECKS = [
     (40, re.compile(r'thank|closing|president', re.I)),
 ]
 
+TITLE_BOXES = {14: 'The Power of Ordinary Things', 16: 'Family Heirloom', 18: None}
+QR_SLIDES = [15, 17, 19, 20, 24, 30]  # 3 feedback + 3 vote QRs (slide 21 has none by design)
+ROLE_BOX_RX = [
+    re.compile(r'president.*inessa|inessa.*president', re.I | re.S),
+    re.compile(r'toastmaster of the day.*sabari|sabari.*toastmaster of the day', re.I | re.S),
+    re.compile(r'tmod wrap.*sabari|sabari.*tmod wrap', re.I | re.S),
+]
+
+
+def shapes(slide):
+    for el in slide.get('pageElements', []):
+        sh = el.get('shape')
+        if sh:
+            yield el['objectId'], sh
+        for c in el.get('elementGroup', {}).get('children', []) or []:
+            if c.get('shape'):
+                yield el['objectId'] + '/' + c.get('objectId', ''), c['shape']
+
+
+def shape_text(sh):
+    return ''.join(te.get('textRun', {}).get('content', '')
+                   for te in sh.get('text', {}).get('textElements', []))
+
+
+def shape_paragraphs(sh):
+    """Return the text of each paragraph in order.
+
+    In the Slides API a paragraphMarker appears at the START of its
+    paragraph, carrying [startIndex, endIndex) for the whole paragraph."""
+    tes = sh.get('text', {}).get('textElements', [])
+    markers = [(te.get('startIndex', 0), te['endIndex'])
+               for te in tes if 'paragraphMarker' in te]
+    runs = [(te.get('startIndex', 0), te['endIndex'],
+             te.get('textRun', {}).get('content', ''))
+            for te in tes if 'textRun' in te]
+    paras = []
+    for ms, me in markers:
+        paras.append(''.join(c for s, e, c in runs if s >= ms and e <= me))
+    if runs and not markers:
+        paras.append(''.join(c for _, _, c in runs))
+    return paras
+
 
 def slide_text(slide):
+    return ' '.join(shape_text(sh) for _, sh in shapes(slide))
+
+
+def font_sizes(sh):
     out = []
-    for el in slide.get('pageElements', []):
-        for sh in [el.get('shape')] + [c.get('shape') for c in el.get('elementGroup', {}).get('children', []) or []]:
-            if not sh:
-                continue
-            for te in sh.get('text', {}).get('textElements', []):
-                tr = te.get('textRun')
-                if tr:
-                    out.append(tr.get('content', ''))
-    return ' '.join(out)
+    for te in sh.get('text', {}).get('textElements', []):
+        st = te.get('textRun', {}).get('style', {})
+        fs = st.get('fontSize', {}).get('magnitude')
+        if fs:
+            out.append(fs)
+    return out
+
+
+def check_wa_numbers():
+    """Q2: every phone in the deployed Apps Script phone map is a full
+    international number (leading +, >= 11 digits)."""
+    failures = []
+    code = Path(__file__).with_name('appsscript') / 'Code.js'
+    if not code.exists():
+        return ['appsscript/Code.js missing - cannot test WA numbers']
+    src = code.read_text(encoding='utf-8')
+    for name, num in re.findall(r"'([^']+)':\s*'(\+?[\d][\d\s]+)'", src):
+        digits = re.sub(r'\D', '', num)
+        # wa.me links carry digits only; full international = UAE 971 + 9 digits
+        if not re.fullmatch(r'971\d{9}', digits):
+            failures.append(f'WA number for {name} is not full international '
+                            f'(want 971 + 9 digits, wa.me format): {num!r}')
+    return failures
 
 
 def main():
@@ -44,53 +114,90 @@ def main():
         if not cond:
             failures.append(msg)
 
+    # --- Formatting gate G1-G6 ---
     check(len(slides) == EXPECTED_SLIDES,
-          f'deck must have exactly {EXPECTED_SLIDES} slides, found {len(slides)}')
+          f'G1: deck must have exactly {EXPECTED_SLIDES} slides, found {len(slides)}')
     check('DEC7' in (deck.get('title') or ''),
-          f'deck title must mention DEC7: {deck.get("title")!r}')
-
-    empty, branded = [], 0
-    for i, s in enumerate(slides, start=1):
-        n_shapes = sum(1 for el in s.get('pageElements', []) if 'shape' in el)
-        has_img = any('image' in el for el in s.get('pageElements', []))
-        # descend into groups too
-        for el in s.get('pageElements', []):
-            for child in el.get('elementGroup', {}).get('children', []) or []:
-                if 'shape' in child:
-                    n_shapes += 1
-                if 'image' in child:
-                    has_img = True
-        if has_img:
-            branded += 1
-        if not has_img and n_shapes == 0:
-            empty.append(i)
-    check(not empty, f'completely empty slides: {empty}')
-    check(branded >= 30,
-          f'branding images on only {branded}/{len(slides)} slides - template formatting missing')
-
+          f'G2: deck title must mention DEC7: {deck.get("title")!r}')
+    empty = [i for i, s in enumerate(slides, 1)
+             if not any(True for _ in shapes(s))
+             and not any('image' in e for e in s.get('pageElements', []))]
+    check(not empty, f'G3: completely empty slides: {empty}')
+    branded = sum(1 for s in slides if any('image' in e for e in s.get('pageElements', [])))
+    check(branded >= 30, f'G4: branding images on only {branded}/{len(slides)} slides')
     for num, rx in SPOT_CHECKS:
-        check(rx.search(slide_text(slides[num - 1])) is not None,
-              f'slide {num} failed template spot-check')
-
+        check(rx.search(slide_text(slides[num - 1])),
+              f'G5: slide {num} failed template spot-check')
     all_text = ' '.join(slide_text(s) for s in slides)
     required = ['Joseph Samir', 'Edwin Antoni', 'Enare Erim', 'Cathy Ninen',
                 'Bipin Pappachan', 'Lina Jurgile', 'Azeeza Khan',
                 'Sabari Vas Lagupudi', 'Leka Krishnan', 'Ashley Li', 'ACHA NIKE',
                 'Silvia Farina', 'Goker Tercan', 'Jayshree Nair',
-                'The power of ordinary things', 'Family Heirloom',
+                'The Power of Ordinary Things', 'Family Heirloom',
                 'Inessa Harutyunyan', 'ineffable', 'Am I rich or wealthy']
     for name in required:
-        check(name in all_text, f'missing: {name}')
-    check('Sabari vas Lagupudi' not in all_text,
-          'old evaluator stamp (lowercase vas) still present - run the evaluator fix')
+        check(name in all_text, f'G6: missing: {name}')
+    check('Sabari vas Lagupudi' not in all_text, 'G6: old evaluator stamp (lowercase vas) present')
+    check('The power of ordinary things' not in all_text,
+          'T2: sentence-case copy of Speech 1 title still present')
+
+    # --- T1: speech title layout: 'Speech Title:' paragraph, then title ---
+    for num, title in TITLE_BOXES.items():
+        slide = slides[num - 1]
+        box = next((sh for _, sh in shapes(slide)
+                    if shape_text(sh).startswith('Speech Title:')), None)
+        if box is None:
+            failures.append(f'T1: slide {num} has no "Speech Title:" box')
+            continue
+        paras = [p.strip() for p in shape_paragraphs(box)]
+        check(paras[0] == 'Speech Title:', f'T1: slide {num} paragraph 1 is {paras[0]!r}, want "Speech Title:"')
+        if title:
+            check(len(paras) >= 2 and paras[1] == title,
+                  f'T1: slide {num} title paragraph is {paras[1:2]!r}, want {title!r} on its own line')
+        else:
+            check(len(paras) >= 2, f'T1: slide {num} needs a title paragraph (title unknown)')
+
+    # --- T3: role label and role taker share the same font size ---
+    for num, slide in enumerate(slides, 1):
+        for oid, sh in shapes(slide):
+            text = shape_text(sh)
+            is_role_box = (num in (14, 16, 18) and re.search(r'speech \d', text, re.I)) \
+                or any(rx.search(text) for rx in ROLE_BOX_RX)
+            if not is_role_box:
+                continue
+            sizes = font_sizes(sh)
+            if len(sizes) > 1:
+                check(max(sizes) == min(sizes),
+                      f'T3: slide {num} shape {oid}: role/name font sizes differ '
+                      f'({sorted(set(sizes))}) in {text[:40]!r}')
+
+    # --- Q1: exactly one square QR image on each expected slide ---
+    # Effective size = base size x transform scale (350pt QR = 4,445,000 EMU;
+    # the club logo is ~2.08M x 1.73M EMU and non-square, so it is excluded).
+    for num in QR_SLIDES:
+        slide = slides[num - 1]
+        qrs = []
+        for e in slide.get('pageElements', []):
+            if 'image' not in e:
+                continue
+            w = e.get('size', {}).get('width', {}).get('magnitude', 0) \
+                * e.get('transform', {}).get('scaleX', 1)
+            h = e.get('size', {}).get('height', {}).get('magnitude', 0) \
+                * e.get('transform', {}).get('scaleY', 1)
+            if abs(w - h) <= 20000 and 3000000 <= w <= 6000000:
+                qrs.append(e['objectId'])
+        check(len(qrs) == 1, f'Q1: slide {num} expected exactly 1 square QR, found {len(qrs)}')
+
+    # --- Q2: WhatsApp numbers full international format ---
+    failures.extend(check_wa_numbers())
 
     if failures:
         print(f'FAIL: {len(failures)} problem(s):')
         for f in failures:
             print('  -', f)
         sys.exit(1)
-    print(f'ALL GREEN: formatting gate passed ({len(slides)} slides, '
-          f'{branded} branded, all spot-checks and names present).')
+    print(f'ALL GREEN: gate passed ({len(slides)} slides, {branded} branded; '
+          f'title layout, font sizes, QR count, WA number format all verified).')
 
 
 if __name__ == '__main__':

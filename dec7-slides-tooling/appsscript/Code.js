@@ -485,7 +485,7 @@ function testDeckInvariants() {
   slides.forEach(function (sl) { allText += slideText(sl) + '\n'; });
   ['Joseph Samir', 'Edwin Antoni', 'Enare Erim', 'Cathy Ninen', 'Bipin Pappachan', 'Lina Jurgile',
    'Azeeza Khan', 'Sabari Vas Lagupudi', 'Leka Krishnan', 'Ashley Li', 'ACHA NIKE', 'Silvia Farina',
-   'Goker Tercan', 'Jayshree Nair', 'The power of ordinary things', 'Family Heirloom',
+   'Goker Tercan', 'Jayshree Nair', 'The Power of Ordinary Things', 'Family Heirloom',
    'Inessa Harutyunyan', 'ineffable', 'Am I rich or wealthy'].forEach(function (n) {
     check(allText.indexOf(n) !== -1, 'missing: ' + n);
   });
@@ -521,6 +521,66 @@ function testDeckInvariants() {
   ];
   spots.forEach(function (sp) {
     check(sp.rx.test(slideText(slides[sp.slide - 1])), 'slide ' + sp.slide + ' failed template spot-check (missing expected content)');
+  });
+
+  // 8) SPEECH TITLE LAYOUT: 'Speech Title:' paragraph, then the title on its
+  //    own paragraph (hard return), Title Case everywhere.
+  var titleExpect = { 14: 'The Power of Ordinary Things', 16: 'Family Heirloom' };
+  [14, 16, 18].forEach(function (n) {
+    var sl = slides[n - 1];
+    var box = null;
+    sl.getShapes().forEach(function (sh) {
+      try { if (sh.getText().asString().indexOf('Speech Title:') === 0) box = sh; } catch (e) {}
+    });
+    if (!box) { check(false, 'slide ' + n + ': missing "Speech Title:" box'); return; }
+    var paras = box.getText().getParagraphs().map(function (p) {
+      return p.getRange().asString().replace(/\s+$/g, '');
+    });
+    check(paras.length >= 2 && paras[0] === 'Speech Title:',
+      'slide ' + n + ': Speech Title layout wrong (want label + hard return + title): ' + JSON.stringify(paras));
+    if (titleExpect[n]) {
+      check(paras[1] === titleExpect[n],
+        'slide ' + n + ': title paragraph is "' + paras[1] + '", want "' + titleExpect[n] + '"');
+    } else {
+      check(paras.length >= 2, 'slide ' + n + ': needs a title paragraph after "Speech Title:" (speech title not yet provided)');
+    }
+  });
+
+  // 9) ROLE NAME / ROLE TAKER FORMATTING: same font size for the role label
+  //    and the person's name inside each merged role box.
+  var sizeFails = [];
+  slides.forEach(function (sl, idx) {
+    var isSpeechIntro = (idx === 13 || idx === 15 || idx === 17); // slides 14, 16, 18
+    sl.getShapes().forEach(function (sh) {
+      var t = '';
+      try { t = sh.getText().asString(); } catch (e) { return; }
+      var hit = (isSpeechIntro && /speech [123]/i.test(t)) ||
+        /inessa harutyunyan/i.test(t) || /sabari vas lagupudi/i.test(t);
+      if (!hit) return;
+      try {
+        var sizes = [];
+        sh.getText().getParagraphs().forEach(function (p) {
+          var fs = null;
+          try { fs = p.getRange().getTextStyle().getFontSize(); } catch (e2) {}
+          if (fs !== null) sizes.push(fs);
+        });
+        if (sizes.length > 1 && Math.max.apply(null, sizes) !== Math.min.apply(null, sizes)) {
+          sizeFails.push('slide ' + (idx + 1) + ' sizes=' + JSON.stringify(sizes));
+        }
+      } catch (e) {}
+    });
+  });
+  check(sizeFails.length === 0, 'role/name font-size mismatches: ' + JSON.stringify(sizeFails));
+
+  // 10) WHATSAPP NUMBERS: full international format (UAE 971 + 9 digits),
+  //     and the generated wa.me URL uses those exact digits.
+  Object.keys(SPEAKER_PHONES).forEach(function (name) {
+    var digits = String(SPEAKER_PHONES[name]).replace(/\D/g, '');
+    check(/^971\d{9}$/.test(digits),
+      'WA number for ' + name + ' is not full international (want 971 + 9 digits): ' + SPEAKER_PHONES[name]);
+    var wa = getDec7SpeakerWaUrl(name);
+    check(new RegExp('^https://wa.me/971\\d{9}\\?text=').test(wa),
+      'WA URL for ' + name + ' does not use the full international number: ' + wa);
   });
 
   deck.saveAndClose();
