@@ -17,7 +17,7 @@ from pathlib import Path
 
 MEETING_DECK_ID = '1TVi0wffdXKlSXqjl92ksk7zNFJ6nGeoCyTJpQIh9qzc'
 WORKING_DECK_ID = '1wikdH2kG_giGmoar4g6LzV_l7f2nKbwGogDoJyX2Gug'
-EXPECTED_SLIDES = 40
+EXPECTED_SLIDES = 38
 CLOUD_PROJECT = '851936994535'
 ENABLE_URL = ('https://console.developers.google.com/apis/api/'
               'slides.googleapis.com/overview?project=' + CLOUD_PROJECT)

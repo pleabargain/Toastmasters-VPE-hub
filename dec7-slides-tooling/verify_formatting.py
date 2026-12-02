@@ -26,12 +26,11 @@ SPOT_CHECKS = [
     (1, re.compile(r'opening address', re.I)),
     (3, re.compile(r'organizational hierarchy', re.I)),
     (14, re.compile(r'speech 1', re.I)),
-    (21, re.compile(r'timer.{0,3}s report & voting for best speaker', re.I)),
-    (40, re.compile(r'thank|closing|president', re.I)),
+    (38, re.compile(r'thank|closing|president', re.I)),
 ]
 
 TITLE_BOXES = {14: 'The Power of Ordinary Things', 16: 'Family Heirloom', 18: None}
-QR_SLIDES = [15, 17, 19, 20, 24, 30]  # 3 feedback + 3 vote QRs (slide 21 has none by design)
+QR_SLIDES = [15, 17, 19, 20, 23, 29]  # 3 feedback + 3 vote QRs
 ROLE_BOX_RX = [
     re.compile(r'president.*inessa|inessa.*president', re.I | re.S),
     re.compile(r'toastmaster of the day.*sabari|sabari.*toastmaster of the day', re.I | re.S),
@@ -102,6 +101,32 @@ def check_wa_numbers():
             failures.append(f'WA number for {name} is not full international '
                             f'(want 971 + 9 digits, wa.me format): {num!r}')
     return failures
+
+
+FORM_IDS = {
+    'Best Speaker': '1FAIpQLSedVyfrmJxmV2j3e9TGHH2FB6YoDkh1T9IIqObxqhQYXGBshw',
+    'Best Evaluator': '1FAIpQLSfs-vSZkWivX3-HFDY9dc_AAp368ndiRN-u3H128CaxXtHDnA',
+    'Best Table Topics': '1FAIpQLSecMQNY6GeDVtPnNVzZpqpGLkBTOTkj26s2-GpiiO0uN1kglQ',
+}
+
+
+def form_choices(form_id):
+    """Candidate labels from the form's public page (no Forms API needed).
+
+    Google Forms embeds the choices as escaped JSON in data-params, e.g.
+    ...[[1648419951,[["Goker Tercan"],["Silvia Farina"]],true...
+    Returns (extracted_choices, unescaped_page) - the page is used for
+    presence checks because it contains the choice labels verbatim."""
+    import html as html_mod
+    import urllib.request
+    url = f'https://docs.google.com/forms/d/e/{form_id}/viewform'
+    page = urllib.request.urlopen(
+        urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'}),
+        timeout=20).read().decode('utf-8', 'replace')
+    unescaped = html_mod.unescape(page)
+    m = re.search(r'\[\[\d+,\[(\[\["[^"]+"\](?:,\["[^"]+"\])*)\],true', unescaped)
+    choices = re.findall(r'\["([^"]+)"\]', m.group(1)) if m else []
+    return choices, unescaped
 
 
 def main():
@@ -191,11 +216,11 @@ def main():
 
     # --- V1: vote slides list their candidates (NBSP-normalized) ---
     vote20 = slide_text(slides[19]).replace('\u00a0', ' ')
-    vote30 = slide_text(slides[29]).replace('\u00a0', ' ')
+    vote30 = slide_text(slides[28]).replace('\u00a0', ' ')  # slide 29 after deletions
     for n in ['Leka Krishnan', 'Ashley Li', 'Acha Nike']:
         check(n in vote20, f'V1: slide 20 (Best Speaker vote) missing candidate: {n}')
     for n in ['Goker Tercan', 'Silvia Farina', 'Jayshree Nair']:
-        check(n in vote30, f'V1: slide 30 (Best Evaluator vote) missing candidate: {n}')
+        check(n in vote30, f'V1: slide 29 (Best Evaluator vote) missing candidate: {n}')
     check('Sabari vas Lagupudi' not in vote30,
           'V1: slide 30 still lists Sabari vas Lagupudi as evaluator candidate')
 
@@ -218,16 +243,36 @@ def main():
     # --- L1: LINE INTEGRITY - candidate names use non-breaking spaces so a
     #     name can never wrap across two lines (breaks only at separators) ---
     raw20 = slide_text(slides[19])
-    raw30 = slide_text(slides[29])
+    raw30 = slide_text(slides[28])
     for name in ['Leka Krishnan', 'Ashley Li', 'Acha Nike']:
         check(name.replace(' ', '\u00a0') in raw20,
               f'L1: slide 20 name "{name}" is not NBSP-protected - it can split across lines')
     for name in ['Goker Tercan', 'Silvia Farina', 'Jayshree Nair']:
         check(name.replace(' ', '\u00a0') in raw30,
-              f'L1: slide 30 name "{name}" is not NBSP-protected - it can split across lines')
+              f'L1: slide 29 name "{name}" is not NBSP-protected - it can split across lines')
 
     # --- Q2: WhatsApp numbers full international format ---
     failures.extend(check_wa_numbers())
+
+    # --- F1: VOTE FORM CANDIDATES - every evaluator/speaker must be a choice
+    #     on the form behind the QR (read from the form's public page) ---
+    form_expect = {
+        'Best Speaker': (['Leka Krishnan', 'Ashley Li', 'Acha Nike'], []),
+        'Best Evaluator': (['Goker Tercan', 'Silvia Farina', 'Jayshree Nair'],
+                           ['Sabari vas Lagupudi']),
+    }
+    for award, (wanted, forbidden) in form_expect.items():
+        choices, page = form_choices(FORM_IDS[award])
+        listed = set(choices) if choices else set()
+        # Presence on the page counts as listed (labels appear verbatim).
+        listed |= {n for n in wanted + forbidden if n in page}
+        print(f'F1: {award} form choices: {sorted(listed)}')
+        for name in wanted:
+            check(name in listed,
+                  f'F1: {award} form is missing candidate: {name}')
+        for name in forbidden:
+            check(name not in listed,
+                  f'F1: {award} form still lists {name} - run the candidate refresh')
 
     # --- Q3: QR VALIDITY - decode every QR and validate its target ---
     try:

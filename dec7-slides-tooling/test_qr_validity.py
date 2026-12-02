@@ -25,7 +25,7 @@ try:
 except ImportError:
     zxingcpp = None
 
-QR_SLIDES = [15, 17, 19, 20, 24, 30]
+QR_SLIDES = [15, 17, 19, 20, 23, 29]
 FEEDBACK_EXPECT = {  # slide -> (speaker, full international number)
     15: ('Leka Krishnan', '971529486066'),
     17: ('Ashley Li', '971585755296'),

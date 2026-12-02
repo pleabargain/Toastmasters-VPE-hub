@@ -475,13 +475,13 @@ function testDeckInvariants() {
     } catch (e) {}
     return n;
   }
-  var qrExpect = [15, 17, 19, 20, 21, 24, 30]; // 1-based slide numbers
+  var qrExpect = [15, 17, 19, 20, 23, 29]; // 1-based slide numbers
   qrExpect.forEach(function (n) {
     check(sq(slides[n - 1]) === 1, 'slide ' + n + ': expected exactly 1 QR, found ' + sq(slides[n - 1]));
   });
 
-  // 5) Slide 21 title
-  check(/timer.{0,3}s report & voting for best speaker/i.test(slideText(slides[20])), 'slide 21 title incorrect');
+  // 5) Slide 21 (Timer's Report & Voting for Best Speaker) was deleted as
+  //    redundant 2026-12-02 - its QR live on slide 20 (Vote for Best Speaker).
 
   // 6) Required names/words present somewhere (NBSP inside names counts as
   //    the same name - normalize it before matching).
@@ -501,7 +501,7 @@ function testDeckInvariants() {
   //    logo image, a few (3, 32, 33, 38) are single styled text slides.
   //    Gate = deck-level structure: exact slide count, DEC7 title, >=30
   //    branded slides, every slide non-empty, and template spot-checks.
-  check(slides.length === 40, 'deck must have exactly 40 slides, found ' + slides.length);
+  check(slides.length === 38, 'deck must have exactly 38 slides (redundant slides 40+21 removed 2026-12-02), found ' + slides.length);
   check(/DEC7/i.test(deck.getName()), 'deck title must mention DEC7: "' + deck.getName() + '"');
   var emptySlides = [];
   var imgSlides = 0;
@@ -521,8 +521,8 @@ function testDeckInvariants() {
     { slide: 1, rx: /opening address/i },
     { slide: 3, rx: /organizational hierarchy/i },
     { slide: 14, rx: /speech 1/i },
-    { slide: 21, rx: /timer.{0,3}s report & voting for best speaker/i },
-    { slide: 40, rx: /thank|closing|president/i }
+    { slide: 23, rx: /vote for best table topics/i },
+    { slide: 38, rx: /thank|closing|president/i }
   ];
   spots.forEach(function (sp) {
     check(sp.rx.test(slideText(slides[sp.slide - 1])), 'slide ' + sp.slide + ' failed template spot-check (missing expected content)');
@@ -592,7 +592,7 @@ function testDeckInvariants() {
   //     candidates, and the old evaluator must not appear on them.
   //     (normalize NBSP so name matching is layout-independent)
   var vote20 = slideText(slides[19]).replace(/\u00A0/g, ' ');
-  var vote30 = slideText(slides[29]).replace(/\u00A0/g, ' ');
+  var vote30 = slideText(slides[28]).replace(/\u00A0/g, ' ');  // slide 29 after deletions
   ['Leka Krishnan', 'Ashley Li', 'Acha Nike'].forEach(function (n) {
     check(vote20.indexOf(n) !== -1, 'slide 20 (Best Speaker vote) missing candidate: ' + n);
   });
@@ -623,7 +623,7 @@ function testDeckInvariants() {
   // 13) LINE INTEGRITY: candidate names on the vote slides use non-breaking
   //     spaces between first and last name, so text wrapping can only break
   //     at the bullet separators - a name can never split across two lines.
-  var raw20 = slideText(slides[19]), raw30 = slideText(slides[29]);
+  var raw20 = slideText(slides[19]), raw30 = slideText(slides[28]);
   ['Leka Krishnan', 'Ashley Li', 'Acha Nike'].forEach(function (n) {
     check(raw20.indexOf(n.split(' ').join('\u00A0')) !== -1,
       'L1: slide 20 name "' + n + '" is not NBSP-protected - it can split across lines');
@@ -631,6 +631,36 @@ function testDeckInvariants() {
   ['Goker Tercan', 'Silvia Farina', 'Jayshree Nair'].forEach(function (n) {
     check(raw30.indexOf(n.split(' ').join('\u00A0')) !== -1,
       'L1: slide 30 name "' + n + '" is not NBSP-protected - it can split across lines');
+  });
+
+  // 14) VOTE FORM CANDIDATES (F1): every evaluator/speaker must be a choice
+  //     on the vote form behind the QR - read live via FormApp.
+  var FORM_IDS = {
+    'Best Speaker': '1FAIpQLSedVyfrmJxmV2j3e9TGHH2FB6YoDkh1T9IIqObxqhQYXGBshw',
+    'Best Evaluator': '1FAIpQLSfs-vSZkWivX3-HFDY9dc_AAp368ndiRN-u3H128CaxXtHDnA'
+  };
+  var formExpect = {
+    'Best Speaker': { want: ['Leka Krishnan', 'Ashley Li', 'Acha Nike'], forbid: [] },
+    'Best Evaluator': { want: ['Goker Tercan', 'Silvia Farina', 'Jayshree Nair'], forbid: ['Sabari vas Lagupudi'] }
+  };
+  Object.keys(FORM_IDS).forEach(function (award) {
+    var choices = [];
+    try {
+      FormApp.openById(FORM_IDS[award]).getItems().forEach(function (item) {
+        if (item.getItemType() === FormApp.ItemType.MULTIPLE_CHOICE) {
+          item.asMultipleChoiceItem().getChoices().forEach(function (c) { choices.push(c.getValue()); });
+        }
+      });
+    } catch (e) {
+      check(false, 'F1: ' + award + ' form could not be read: ' + e.toString());
+      return;
+    }
+    formExpect[award].want.forEach(function (n) {
+      check(choices.indexOf(n) !== -1, 'F1: ' + award + ' form missing candidate: ' + n);
+    });
+    formExpect[award].forbid.forEach(function (n) {
+      check(choices.indexOf(n) === -1, 'F1: ' + award + ' form still lists ' + n);
+    });
   });
 
   deck.saveAndClose();
@@ -1250,10 +1280,10 @@ function generateDec7Deck() {
     if (!hasImg && n === 0) badSlides.push(idx + 1);
   });
   fresh.saveAndClose();
-  if (slideCount !== 40 || imgSlides < 30 || badSlides.length) {
+  if (slideCount !== 39 || imgSlides < 30 || badSlides.length) {
     copyFile.setTrashed(true);
     throw new Error('GENERATION FAILED FORMATTING GATE: slides=' + slideCount +
-      ' (want 40), branded=' + imgSlides + ' (want >=30)' +
+      ' (want 39), branded=' + imgSlides + ' (want >=30)' +
       (badSlides.length ? ', empty slides ' + badSlides.join(',') : '') +
       ' - deck copy deleted, template untouched');
   }
