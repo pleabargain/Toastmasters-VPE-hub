@@ -53,6 +53,12 @@ is disabled, everything stops with the one-click enable URL.
 |---|---|---|
 | N1 | Canonical casing | Every occurrence of each of the 16 member names matches its **exact canonical casing** — any sentence-case or lowercase variant (e.g. "Sabari vas Lagupudi", "jayshree nair", "Leka krishnan") fails with the wrong variant quoted. |
 
+## L — Line integrity
+
+| # | Test | What it checks for |
+|---|---|---|
+| L1 | Names never split across lines | Candidate names on the vote slides carry **non-breaking spaces (U+00A0) between first and last name**, so text wrapping can only break at the " • " separators — a name can never be split across two rendered lines. The generator's `stampVoteCandidates_()` inserts the NBSPs; name matching in G6/V1/N1 normalizes NBSP so the same name still matches. |
+
 ## R — Reversion safety (process, enforced)
 
 | Rule | What it protects |

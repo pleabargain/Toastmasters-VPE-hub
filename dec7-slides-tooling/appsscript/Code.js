@@ -483,9 +483,11 @@ function testDeckInvariants() {
   // 5) Slide 21 title
   check(/timer.{0,3}s report & voting for best speaker/i.test(slideText(slides[20])), 'slide 21 title incorrect');
 
-  // 6) Required names/words present somewhere
+  // 6) Required names/words present somewhere (NBSP inside names counts as
+  //    the same name - normalize it before matching).
   var allText = '';
   slides.forEach(function (sl) { allText += slideText(sl) + '\n'; });
+  allText = allText.replace(/\u00A0/g, ' ');
   ['Joseph Samir', 'Edwin Antoni', 'Enare Erim', 'Cathy Ninen', 'Bipin Pappachan', 'Lina Jurgile',
    'Azeeza Khan', 'Sabari Vas Lagupudi', 'Leka Krishnan', 'Ashley Li', 'Acha Nike', 'Silvia Farina',
    'Goker Tercan', 'Jayshree Nair', 'The Power of Ordinary Things', 'Family Heirloom',
@@ -588,7 +590,9 @@ function testDeckInvariants() {
 
   // 11) VOTE SLIDE CANDIDATES: the vote slides must list the correct
   //     candidates, and the old evaluator must not appear on them.
-  var vote20 = slideText(slides[19]), vote30 = slideText(slides[29]);
+  //     (normalize NBSP so name matching is layout-independent)
+  var vote20 = slideText(slides[19]).replace(/\u00A0/g, ' ');
+  var vote30 = slideText(slides[29]).replace(/\u00A0/g, ' ');
   ['Leka Krishnan', 'Ashley Li', 'Acha Nike'].forEach(function (n) {
     check(vote20.indexOf(n) !== -1, 'slide 20 (Best Speaker vote) missing candidate: ' + n);
   });
@@ -614,6 +618,19 @@ function testDeckInvariants() {
       found.forEach(function (w) { if (w !== name) wrong[w] = true; });
       check(false, 'name casing: "' + name + '" appears wrong-cased: ' + JSON.stringify(Object.keys(wrong)));
     }
+  });
+
+  // 13) LINE INTEGRITY: candidate names on the vote slides use non-breaking
+  //     spaces between first and last name, so text wrapping can only break
+  //     at the bullet separators - a name can never split across two lines.
+  var raw20 = slideText(slides[19]), raw30 = slideText(slides[29]);
+  ['Leka Krishnan', 'Ashley Li', 'Acha Nike'].forEach(function (n) {
+    check(raw20.indexOf(n.split(' ').join('\u00A0')) !== -1,
+      'L1: slide 20 name "' + n + '" is not NBSP-protected - it can split across lines');
+  });
+  ['Goker Tercan', 'Silvia Farina', 'Jayshree Nair'].forEach(function (n) {
+    check(raw30.indexOf(n.split(' ').join('\u00A0')) !== -1,
+      'L1: slide 30 name "' + n + '" is not NBSP-protected - it can split across lines');
   });
 
   deck.saveAndClose();
@@ -1363,7 +1380,9 @@ function stampVoteCandidates_(deck) {
         if (!specs[i].title.test(lines[0])) continue;
         var wanted = specs[i].roles.map(function (r) { return DEC7_ROLES[r]; }).filter(String);
         if (wanted.length === 0) continue;
-        var line = wanted.join(' \u2022 ');
+        // Non-breaking spaces INSIDE names: the line can only wrap at the
+        // bullet separators, never splitting a name across two lines.
+        var line = wanted.map(function (n) { return n.split(' ').join('\u00A0'); }).join(' \u2022 ');
         if (t.indexOf(line) !== -1) { changes.push('ok: ' + line); return; }
         sh.getText().setText(lines[0] + '\n' + line);
         changes.push('stamped: ' + line);

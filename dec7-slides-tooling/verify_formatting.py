@@ -129,6 +129,7 @@ def main():
         check(rx.search(slide_text(slides[num - 1])),
               f'G5: slide {num} failed template spot-check')
     all_text = ' '.join(slide_text(s) for s in slides)
+    all_text = all_text.replace('\u00a0', ' ')  # NBSP inside names reads as the same name
     required = ['Joseph Samir', 'Edwin Antoni', 'Enare Erim', 'Cathy Ninen',
                 'Bipin Pappachan', 'Lina Jurgile', 'Azeeza Khan',
                 'Sabari Vas Lagupudi', 'Leka Krishnan', 'Ashley Li', 'Acha Nike',
@@ -188,8 +189,9 @@ def main():
                 qrs.append(e['objectId'])
         check(len(qrs) == 1, f'Q1: slide {num} expected exactly 1 square QR, found {len(qrs)}')
 
-    # --- V1: vote slides list their candidates ---
-    vote20, vote30 = slide_text(slides[19]), slide_text(slides[29])
+    # --- V1: vote slides list their candidates (NBSP-normalized) ---
+    vote20 = slide_text(slides[19]).replace('\u00a0', ' ')
+    vote30 = slide_text(slides[29]).replace('\u00a0', ' ')
     for n in ['Leka Krishnan', 'Ashley Li', 'Acha Nike']:
         check(n in vote20, f'V1: slide 20 (Best Speaker vote) missing candidate: {n}')
     for n in ['Goker Tercan', 'Silvia Farina', 'Jayshree Nair']:
@@ -212,6 +214,17 @@ def main():
             wrong = sorted({m for m in occurrences if m != name})
             failures.append(f'N1: "{name}" appears with wrong casing '
                             f'(sentence-case/lowercase variant): {wrong}')
+
+    # --- L1: LINE INTEGRITY - candidate names use non-breaking spaces so a
+    #     name can never wrap across two lines (breaks only at separators) ---
+    raw20 = slide_text(slides[19])
+    raw30 = slide_text(slides[29])
+    for name in ['Leka Krishnan', 'Ashley Li', 'Acha Nike']:
+        check(name.replace(' ', '\u00a0') in raw20,
+              f'L1: slide 20 name "{name}" is not NBSP-protected - it can split across lines')
+    for name in ['Goker Tercan', 'Silvia Farina', 'Jayshree Nair']:
+        check(name.replace(' ', '\u00a0') in raw30,
+              f'L1: slide 30 name "{name}" is not NBSP-protected - it can split across lines')
 
     # --- Q2: WhatsApp numbers full international format ---
     failures.extend(check_wa_numbers())
